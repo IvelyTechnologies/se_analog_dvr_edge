@@ -184,3 +184,6 @@ ffprobe -v error -rtsp_transport tcp \
 ## Requirement
 
 The DVR must expose per-channel RTSP/ONVIF locally. If the DVR only supports vendor cloud/P2P mobile app viewing and does not expose local RTSP/ONVIF, SmartEye cannot reliably consume individual analog channels from that DVR.
+
+
+[![Architecture diagram of ivelytechnologies/se_analog_dvr_edge](https://gitdiagram.com/ivelytechnologies/se_analog_dvr_edge/diagram.png)](https://gitdiagram.com/ivelytechnologies/se_analog_dvr_edge?utm_source=readme&utm_medium=picture)
