@@ -101,6 +101,16 @@ class AnalogDvrRuntime:
         port = int(media.get("rtsp_publish_port", 8554))
         return f"rtsp://{host}:{port}/{name}"
 
+    @staticmethod
+    def media_for_channel(config: dict, channel: int) -> dict:
+        """Merge an optional per-channel media override into the site default."""
+        media = dict(config.get("media") or {})
+        overrides = config.get("media_by_channel") or {}
+        override = overrides.get(str(channel), overrides.get(channel))
+        if override:
+            media.update(override)
+        return media
+
     def probe(self, channels: list[int] | None = None) -> list[dict[str, Any]]:
         cfg = self.load()
         dvr = cfg["dvr"]
@@ -161,7 +171,6 @@ class AnalogDvrRuntime:
             with self.lock:
                 self.stop_locked()
 
-            media = cfg.get("media") or {}
             probe_results = self.probe()
             with self.lock:
                 # A stop can arrive while a slow DVR probe is running. Do not
@@ -174,12 +183,13 @@ class AnalogDvrRuntime:
                             "stream=%s skipped; no working RTSP URL", item["stream_name"]
                         )
                         continue
-                    publish_url = self.build_publish_url(media, item["stream_name"])
+                    channel_media = self.media_for_channel(cfg, int(item["channel"]))
+                    publish_url = self.build_publish_url(channel_media, item["stream_name"])
                     worker = ChannelWorker(
                         item["stream_name"],
                         item["selected_url"],
                         publish_url,
-                        media,
+                        channel_media,
                     )
                     self.workers.append(worker)
                     worker.start()
@@ -243,7 +253,6 @@ class AnalogDvrRuntime:
 
             logger.info("retrying unavailable DVR channels=%s", missing_channels)
             probe_results = self.probe(missing_channels)
-            media = cfg.get("media") or {}
             with self.lock:
                 if self._stop_event.is_set():
                     return True
@@ -251,11 +260,12 @@ class AnalogDvrRuntime:
                 for item in probe_results:
                     if not item["ok"] or item["stream_name"] in active_names:
                         continue
+                    channel_media = self.media_for_channel(cfg, int(item["channel"]))
                     worker = ChannelWorker(
                         item["stream_name"],
                         item["selected_url"],
-                        self.build_publish_url(media, item["stream_name"]),
-                        media,
+                        self.build_publish_url(channel_media, item["stream_name"]),
+                        channel_media,
                     )
                     self.workers.append(worker)
                     worker.start()

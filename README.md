@@ -135,6 +135,30 @@ Restart MediaMTX only for explicit MediaMTX maintenance, an actual MediaMTX
 failure, or a power-recovery issue that prevents it from becoming active. A
 normal DVR Edge restart does not restart MediaMTX.
 
+### Per-Channel Transcode Trial
+
+The site-level `media` profile applies to every DVR channel. For a controlled
+stability test, `media_by_channel` can override one configured channel without
+changing the remaining publishers. For example, keep all streams in `copy`
+mode and normalize channel 1 before MediaMTX creates HLS segments:
+
+```json
+"media_by_channel": {
+  "1": {
+    "video_mode": "transcode",
+    "width": 640,
+    "height": 360,
+    "fps": 10,
+    "bitrate": "512k",
+    "maxrate": "580k",
+    "bufsize": "1024k"
+  }
+}
+```
+
+This adds software encoding work only for the selected channel. Verify Mini PC
+CPU and HLS segment timing before enabling it for additional channels.
+
 Then confirm an analog path has republished before checking the dashboard:
 
 ```bash
