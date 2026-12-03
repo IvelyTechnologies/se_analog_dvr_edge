@@ -3,6 +3,7 @@ import threading
 import time
 from pathlib import Path
 
+from agent.config import validate_config
 from agent.runtime import AnalogDvrRuntime
 
 
@@ -22,6 +23,39 @@ def test_save_config_keeps_saved_password_when_blank(tmp_path):
     config["dvr"]["password"] = ""
     runtime.save_config(config)
     assert runtime.load()["dvr"]["password"] == "secret"
+
+
+def test_channel_media_override_changes_only_the_selected_channel():
+    config = {
+        "media": {"video_mode": "copy", "fps": 25, "bitrate": "2048k"},
+        "media_by_channel": {
+            "1": {"video_mode": "transcode", "fps": 10, "bitrate": "512k"},
+        },
+    }
+
+    assert AnalogDvrRuntime.media_for_channel(config, 1) == {
+        "video_mode": "transcode", "fps": 10, "bitrate": "512k"
+    }
+    assert AnalogDvrRuntime.media_for_channel(config, 2) == {
+        "video_mode": "copy", "fps": 25, "bitrate": "2048k"
+    }
+
+
+def test_channel_media_override_must_reference_a_configured_channel():
+    config = {
+        "site_prefix": "site_dvr",
+        "dvr": {"ip": "192.168.1.10", "channels": [1]},
+        "media": {"video_mode": "copy"},
+        "media_by_channel": {"2": {"video_mode": "transcode"}},
+        "rtsp_candidates": ["rtsp://{ip}/{channel}"],
+    }
+
+    try:
+        validate_config(config)
+    except ValueError as exc:
+        assert "channel 2 is not configured" in str(exc)
+    else:
+        raise AssertionError("expected media_by_channel validation to fail")
 
 
 def test_start_schedules_recovery_when_all_dvr_channels_are_unreachable(tmp_path, monkeypatch):

@@ -4,11 +4,32 @@ import json
 import os
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 class CloudApiError(RuntimeError):
     """The Mini PC could not retrieve provisioning data from the cloud API."""
+
+
+class _SetupRedirectHandler(HTTPRedirectHandler):
+    @staticmethod
+    def _origin(parts):
+        default_port = 443 if parts.scheme == "https" else 80
+        return parts.scheme, parts.hostname, parts.port if parts.port is not None else default_port
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.has_header("Authorization"):
+            target = urlsplit(newurl)
+            if (self._origin(urlsplit(req.full_url)) != self._origin(target)
+                    or target.username is not None or target.password is not None):
+                if fp is not None:
+                    fp.close()
+                raise CloudApiError("Cloud API redirected outside the configured credential origin")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_setup_http = build_opener(_SetupRedirectHandler())
 
 
 def _base_url() -> str:
@@ -26,7 +47,7 @@ def _headers() -> dict[str, str]:
 def _get(path: str) -> Any:
     request = Request(f"{_base_url()}{path}", headers=_headers(), method="GET")
     try:
-        with urlopen(request, timeout=float(os.environ.get("IVELY_API_TIMEOUT", "15"))) as response:
+        with _setup_http.open(request, timeout=float(os.environ.get("IVELY_API_TIMEOUT", "15"))) as response:
             return json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
